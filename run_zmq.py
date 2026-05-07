@@ -66,6 +66,16 @@ def compute_next_action(metadata: dict[str, Any], image_bytes: bytes) -> dict[st
     }
 
 
+def save_received_image(metadata: dict[str, Any], image_bytes: bytes) -> str | None:
+    if not image_bytes:
+        return None
+
+    image_name = metadata["image"]["name"] or "received_image"
+    output_path = Path(f"{Path(image_name).stem}_server.jpg")
+    output_path.write_bytes(image_bytes)
+    return str(output_path)
+
+
 def run_server(port: int) -> None:
     context = zmq.Context()
     socket_ = context.socket(zmq.REP)
@@ -87,6 +97,7 @@ def run_server(port: int) -> None:
 
     try:
         while True:
+            # The second ZeroMQ frame is the raw image bytes sent by the client.
             metadata_bytes, image_bytes = socket_.recv_multipart()
             metadata = json.loads(metadata_bytes.decode("utf-8"))
 
@@ -96,6 +107,10 @@ def run_server(port: int) -> None:
                 f"pose={metadata['pose']}, "
                 f"image_bytes={len(image_bytes)}"
             )
+
+            saved_image = save_received_image(metadata, image_bytes)
+            if saved_image:
+                print(f"Saved received image to {saved_image}")
 
             reply = compute_next_action(metadata, image_bytes)
             socket_.send_json(reply)
